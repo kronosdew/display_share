@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            exe: ds-poc.exe
+          - os: macos-latest      # Apple Silicon
+            exe: ds-poc
+          - os: macos-15-intel    # Intel
+            exe: ds-poc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --release -p ds-poc
+      - name: Loopback smoke test (synthetic source, no window)
+        run: cargo run --release -p ds-poc -- loopback --source pattern --headless --seconds 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-poc-${{ matrix.os }}
+          path: target/release/${{ matrix.exe }}

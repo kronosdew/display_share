@@ -1,0 +1,23 @@
+[package]
+name = "ds-poc"
+description = "F0 prototype: capture -> H.264 -> UDP -> decode -> display, with latency measurement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["window"]
+# On-screen viewer. Disable (--no-default-features) for headless runs/CI.
+window = ["dep:minifb"]
+
+[dependencies]
+ds-proto = { path = "../ds-proto" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+openh264 = "0.9.10"
+minifb = { version = "0.29", optional = true }
+socket2 = "0.6"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+xcap = "0.9.11"
