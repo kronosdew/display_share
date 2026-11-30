@@ -48,6 +48,8 @@ ds-poc monitors                               # ekranları listeler
 ds-poc send --to 192.168.1.20:9000            # isteğe bağlı: --monitor 0 --fps 60 --bitrate-kbps 8000
 ```
 
+Kodlayıcı: Varsayılan olarak ekran kartının donanım H.264 kodlayıcısı kullanılır (macOS: VideoToolbox, Windows: Media Foundation → NVIDIA/Intel/AMD). Açılamazsa openh264 yazılım kodlayıcısına geçilir. Belirli bir kodlayıcıyı zorlamak için `--encoder platform` veya `--encoder openh264` kullan. Kullanılan kodlayıcı başlangıçta ekrana yazılır.
+
 Tek bilgisayarda ölçmek için: `ds-poc loopback --seconds 10`
 
 İzinler:

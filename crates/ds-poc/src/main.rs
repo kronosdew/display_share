@@ -2,6 +2,7 @@
 //! measurement. LAN only and NOT encrypted: do not use on untrusted networks.
 
 mod clock;
+mod codec;
 mod receiver;
 mod sender;
 mod source;
@@ -13,6 +14,7 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 
+use codec::EncoderKind;
 use source::SourceKind;
 
 #[derive(Parser)]
@@ -70,6 +72,9 @@ struct EncodeArgs {
     fps: u32,
     #[arg(long, default_value_t = 8000)]
     bitrate_kbps: u32,
+    /// Which H.264 encoder to use.
+    #[arg(long, value_enum, default_value_t = EncoderKind::Auto)]
+    encoder: EncoderKind,
 }
 
 impl EncodeArgs {
@@ -80,6 +85,7 @@ impl EncodeArgs {
             monitor: self.monitor,
             fps: self.fps,
             bitrate_kbps: self.bitrate_kbps,
+            encoder: self.encoder,
         }
     }
 }

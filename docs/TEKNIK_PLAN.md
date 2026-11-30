@@ -220,7 +220,7 @@ display_share/
 
 | Faz | Kapsam | Çıkış kriteri |
 |---|---|---|
-| **F0 – PoC (2–3 hafta)** | Win + Mac ekran yakalama → HW kodlama → LAN UDP → çözme → wgpu render. `str0m` vs `webrtc-rs` vs QUIC karşılaştırması | LAN'da ölçülmüş < 40 ms ekrandan ekrana gecikme |
+| **F0 – PoC (2–3 hafta)** | Win + Mac ekran yakalama → HW kodlama (VideoToolbox / Media Foundation, yedek openh264) → LAN UDP → çözme → wgpu render. `str0m` vs `webrtc-rs` vs QUIC karşılaştırması | LAN'da ölçülmüş < 40 ms ekrandan ekrana gecikme |
 | **F1 – Güvenli bağlantı (3–4 hafta)** | Cihaz kimliği, QR/SAS eşleşme, Noise, SFrame, mDNS, Cloudflare Worker sinyalleşme, ücretsiz STUN + Oracle TURN, NAT geçişi, manuel eşleşme yedeği | İnternet üzerinden E2EE bağlantı; sunucu loglarında içerik/anahtar yok (testle doğrulanır) |
 | **F2 – Ortak çalışma (3–4 hafta)** | Tauri masaüstü uygulaması + **uygulama içi güncelleme** (§10.1), uzaktan kontrol + izin sistemi, imleç kanalı, işaretleme, pano, ses, çoklu monitör, Tauri arayüzü | Win↔Mac tam kontrol senaryosu uçtan uca çalışır |
 | **F3 – Sağlamlaştırma (3 hafta)** | Uyarlanabilir kalite, LTR/FEC, dosya transferi, UAC/hizmet modu, PQ hibrit anahtar, fuzzing, performans profilleme | Kötü ağ (%5 kayıp, 150 ms RTT) testlerinde kullanılabilir deneyim |

@@ -48,6 +48,8 @@ ds-poc monitors                               # list screens
 ds-poc send --to 192.168.1.20:9000            # optional: --monitor 0 --fps 60 --bitrate-kbps 8000
 ```
 
+Encoder: by default the GPU's hardware H.264 encoder is used (macOS: VideoToolbox, Windows: Media Foundation → NVIDIA/Intel/AMD); if it can't start, it falls back to the openh264 software encoder. Force one with `--encoder platform` or `--encoder openh264`. The encoder in use is printed at startup.
+
 To measure on one computer: `ds-poc loopback --seconds 10`
 
 Permissions:
@@ -56,7 +58,7 @@ Permissions:
 
 What the numbers mean:
 - `gecikme` (latency): time from screen capture on the sender until the frame reaches the viewer's window. Clocks are synchronized automatically. Your monitor's refresh time (0–16 ms at 60 Hz) comes on top of this.
-- `kodlama` / `çözme` (encode / decode): video encode and decode time.
+- `kodlama` / `çözme` (encode / decode): video encode and decode time (encode includes color conversion).
 - `kayıp` (lost): frames lost on the network. A new keyframe is requested automatically.
 
 ## Building from source

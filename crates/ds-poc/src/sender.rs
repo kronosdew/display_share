@@ -4,16 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Instant;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use ds_proto::{Packet, decode, fragment_frame};
-use openh264::OpenH264API;
-use openh264::encoder::{
-    BitRate, Complexity, Encoder, EncoderConfig, FrameRate, FrameType, IntraFramePeriod,
-    RateControlMode, UsageType,
-};
-use openh264::formats::{RgbaSliceU8, YUVBuffer};
 
 use crate::clock::now_us;
+use crate::codec::{self, EncoderKind, VideoEncoder};
 use crate::source::{self, RawFrame, SourceKind};
 use crate::stats::Series;
 
@@ -23,6 +18,7 @@ pub struct Opts {
     pub monitor: usize,
     pub fps: u32,
     pub bitrate_kbps: u32,
+    pub encoder: EncoderKind,
 }
 
 pub fn run(o: Opts) -> Result<()> {
@@ -38,31 +34,14 @@ pub fn run(o: Opts) -> Result<()> {
     spawn_control(sock.try_clone()?, want_keyframe.clone());
 
     let frames = source::start(o.source, o.monitor, o.fps)?;
-    let config = EncoderConfig::new()
-        .usage_type(UsageType::ScreenContentRealTime)
-        .rate_control_mode(RateControlMode::Bitrate)
-        .bitrate(BitRate::from_bps(o.bitrate_kbps.saturating_mul(1000)))
-        .max_frame_rate(FrameRate::from_hz(o.fps as f32))
-        // Lets the encoder drop a frame instead of overshooting the bitrate
-        // (a dropped frame is better than a queued, late one).
-        .skip_frames(true)
-        .complexity(Complexity::Low)
-        .adaptive_quantization(false) // not supported for screen content
-        .background_detection(false)
-        // No periodic I-frames (they cause latency spikes); the receiver asks
-        // for one when it joins or loses a frame.
-        .intra_frame_period(IntraFramePeriod::from_num_frames(u32::MAX));
-    let mut enc = Encoder::with_api_config(OpenH264API::from_source(), config)
-        .context("H.264 kodlayıcı açılamadı")?;
-
     eprintln!(
         "[send] {} adresine gönderiliyor ({:?}, {} fps, {} kbit/s)",
         o.to, o.source, o.fps, o.bitrate_kbps
     );
-    let mut yuv: Option<YUVBuffer> = None;
+    // Created on the first frame, and again whenever the screen size changes.
+    let mut enc: Option<(Box<dyn VideoEncoder>, (usize, usize))> = None;
     let mut frame_id = 0u32;
-    let (mut convert_ms, mut encode_ms, mut wait_ms) =
-        (Series::default(), Series::default(), Series::default());
+    let (mut encode_ms, mut wait_ms) = (Series::default(), Series::default());
     let (mut bytes, mut keyframes) = (0usize, 0u32);
     let mut report_at = Instant::now();
 
@@ -71,51 +50,50 @@ pub fn run(o: Opts) -> Result<()> {
         let t0 = now_us();
         wait_ms.push((t0 - f.captured_us) as f64 / 1000.0);
 
-        let buf = match &mut yuv {
-            Some(b) if dims(b) == (f.width, f.height) => b,
-            slot => slot.insert(YUVBuffer::new(f.width, f.height)),
+        let size = (f.width, f.height);
+        let mut force_keyframe = want_keyframe.swap(false, Ordering::Relaxed);
+        let encoder = match &mut enc {
+            Some((e, s)) if *s == size => e,
+            slot => {
+                let params = codec::Params {
+                    width: f.width,
+                    height: f.height,
+                    fps: o.fps,
+                    bitrate_bps: o.bitrate_kbps.saturating_mul(1000),
+                };
+                let e = codec::create(o.encoder, params)?;
+                eprintln!("[send] kodlayıcı: {} ({}x{})", e.name(), f.width, f.height);
+                force_keyframe = true;
+                &mut slot.insert((e, size)).0
+            }
         };
-        buf.read_rgba8(RgbaSliceU8::new(&f.rgba, (f.width, f.height)));
-        let t1 = now_us();
+        let out = encoder.encode(&f, force_keyframe)?;
+        encode_ms.push((now_us() - t0) as f64 / 1000.0);
+        let Some(out) = out else { continue };
 
-        if want_keyframe.swap(false, Ordering::Relaxed) {
-            enc.force_intra_frame();
-        }
-        let bs = enc.encode(buf)?;
-        let keyframe = matches!(bs.frame_type(), FrameType::IDR | FrameType::I);
-        let data = bs.to_vec();
-        let t2 = now_us();
-        convert_ms.push((t1 - t0) as f64 / 1000.0);
-        encode_ms.push((t2 - t1) as f64 / 1000.0);
-        if data.is_empty() {
-            continue;
-        }
-
-        for dgram in fragment_frame(frame_id, f.captured_us, keyframe, &data) {
+        for dgram in fragment_frame(frame_id, f.captured_us, out.keyframe, &out.data) {
             // The receiver may not be up yet; that's fine, keep going.
             let _ = sock.send(&dgram);
         }
         frame_id = frame_id.wrapping_add(1);
-        bytes += data.len();
-        keyframes += keyframe as u32;
+        bytes += out.data.len();
+        keyframes += out.keyframe as u32;
 
         if report_at.elapsed().as_secs_f64() >= 1.0 {
             let secs = report_at.elapsed().as_secs_f64();
             eprintln!(
-                "[send] {:>5.1} fps | {}x{} | kuyruk {:>4.1} ms | dönüşüm {:>4.1} ms | kodlama {:>4.1} ms (p95 {:>4.1}) | {:>5.1} Mbit/s | anahtar kare {}",
+                "[send] {:>5.1} fps | {}x{} | kuyruk {:>4.1} ms | kodlama {:>4.1} ms (p95 {:>4.1}) | {:>5.1} Mbit/s | anahtar kare {}",
                 encode_ms.len() as f64 / secs,
                 f.width,
                 f.height,
                 wait_ms.avg(),
-                convert_ms.avg(),
                 encode_ms.avg(),
                 encode_ms.percentile(0.95),
                 bytes as f64 * 8.0 / secs / 1e6,
                 keyframes,
             );
-            for s in [&mut convert_ms, &mut encode_ms, &mut wait_ms] {
-                s.clear();
-            }
+            encode_ms.clear();
+            wait_ms.clear();
             (bytes, keyframes) = (0, 0);
             report_at = Instant::now();
         }
@@ -146,11 +124,6 @@ fn spawn_control(sock: UdpSocket, want_keyframe: Arc<AtomicBool>) {
             }
         }
     });
-}
-
-fn dims(b: &YUVBuffer) -> (usize, usize) {
-    use openh264::formats::YUVSource;
-    b.dimensions()
 }
 
 /// H.264 4:2:0 needs even dimensions; drop the last row/column if needed.

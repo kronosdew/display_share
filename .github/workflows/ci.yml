@@ -31,8 +31,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --release -p ds-poc
-      - name: Loopback smoke test (synthetic source, no window)
-        run: cargo run --release -p ds-poc -- loopback --source pattern --headless --seconds 5
+      - name: Loopback, OS encoder (VideoToolbox / Media Foundation)
+        run: cargo run --release -p ds-poc -- loopback --source pattern --headless --seconds 6 --encoder platform
+      - name: Loopback, openh264 software encoder
+        run: cargo run --release -p ds-poc -- loopback --source pattern --headless --seconds 6 --encoder openh264
       - uses: actions/upload-artifact@v4
         with:
           name: ds-poc-${{ matrix.os }}
