@@ -153,8 +153,10 @@ fn net_loop(sock: UdpSocket, tx: Sender<Msg>) -> Result<()> {
                 rgb.resize(w * h * 3, 0);
                 yuv.write_rgb8(&mut rgb);
                 let pixels = rgb
-                    .chunks_exact(3)
-                    .map(|p| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|&[r, g, b]| (r as u32) << 16 | (g as u32) << 8 | b as u32)
                     .collect();
                 report.decode_ms.push((now_us() - t0) as f64 / 1000.0);
                 let shown = Shown {
